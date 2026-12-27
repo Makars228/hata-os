@@ -45,7 +45,6 @@ from system.bot_singleton import acquire_singleton_or_exit
 from storage.user_paths import ensure_known_users_dirs
 
 logger = logging.getLogger(__name__)
-_JOURNALS_RESET_SENTINEL = Path(DATA_JOURNALS_DIR) / ".reset_done"
 
 
 def _register_handlers():
@@ -70,10 +69,6 @@ async def main():
     ensure_known_users_dirs()
     Path(DATA_JOURNALS_DIR).mkdir(parents=True, exist_ok=True)
     Path(DOCS_MANUALS_DIR).mkdir(parents=True, exist_ok=True)
-    # One-time hard reset БД журналів на найближчому старті.
-    if not _JOURNALS_RESET_SENTINEL.exists():
-        journals_store.reset_db_files()
-        _JOURNALS_RESET_SENTINEL.write_text("1", encoding="utf-8")
     journals_store.ensure_journals_db()
     journals_store.sync_registry_with_db()
     # Права доступу: файл 0666, директорія для спільного запису.

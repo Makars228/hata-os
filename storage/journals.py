@@ -23,15 +23,6 @@ def db_path() -> Path:
     return _DB_PATH
 
 
-def reset_db_files() -> None:
-    """Видалити journals.db і sidecar-файли SQLite."""
-    for p in (_DB_PATH, _DB_PATH.with_suffix(".db-wal"), _DB_PATH.with_suffix(".db-shm")):
-        try:
-            p.unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
 def _connect_db() -> sqlite3.Connection:
     conn = sqlite3.connect(_DB_PATH, timeout=30)
     conn.execute("PRAGMA busy_timeout=30000;")
