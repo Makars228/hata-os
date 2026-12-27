@@ -1,0 +1,38 @@
+# Іменований Cloudflare Tunnel (Zero Trust → Tunnels → токен для cloudflared).
+# Потрібен CLOUDFLARE_TUNNEL_TOKEN у .env (без лапок).
+# Запуск разом із основним файлом:
+#   docker compose -f docker-compose.yml -f docker-compose.named-tunnel.yml up -d
+#
+# Якщо HataOS/бот керують тунелем з контейнера, додай у .env:
+#   HATA_COMPOSE_FILE2=/app/docker-compose.named-tunnel.yml
+#
+# Мережа hata-stack_internal оголошена в docker-compose.yml (проєкт hata-stack).
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  cloudflared_new:
+    image: cloudflare/cloudflared:latest
+    container_name: hata-tunnel
+    restart: unless-stopped
+    networks:
+      - hata_internal
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TZ: Europe/Kyiv
+      HOME: /tmp
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f cloudflared >/dev/null 2>&1 || exit 1"]
+      interval: 45s
+      timeout: 8s
+      retries: 3
+      start_period: 50s

@@ -1,0 +1,210 @@
+# Hata stack: Telegram bot API + бот + HataOS + DESS-монітор + Ngrok (тимчасовий публічний URL).
+# restart: unless-stopped — автопідйом після reboot; не перезапускає контейнер після явного `docker stop`.
+# Логи обмежені (json-file), щоб не забивати диск.
+# Дані: .:/app (JSON/БД у репо), ${DATA_ROOT}:/DATA, volume telegram_bot_api_data.
+# Усі сервіси в одній мережі hata_internal — ngrok → http://hata-os:8000.
+# Порядок: cp .env.example .env && nano .env && ./init.sh && docker compose up -d
+#
+# Jellyfin / Nextcloud / інші CasaOS-сервіси зазвичай піднімаються окремим compose на хості — див. README.md.
+
+name: hata-stack
+
+networks:
+  hata_internal:
+    name: hata-stack_internal
+    driver: bridge
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Локальний Bot API: TELEGRAM_LOCAL=1 еквівалентно --local; робоча директорія в образі — /var/lib/telegram-bot-api.
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:latest
+    container_name: hata-telegram-bot-api
+    user: "${HATA_CONTAINER_UID:-0}:${HATA_CONTAINER_GID:-0}"
+    networks:
+      - hata_internal
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "${TELEGRAM_BOT_API_PORT:-8081}:8081"
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH}
+      TELEGRAM_LOCAL: "1"
+    volumes:
+      - telegram_bot_api_data:/var/lib/telegram-bot-api
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "(nc -z 127.0.0.1 8081 2>/dev/null) || (timeout 4 bash -c 'echo >/dev/tcp/127.0.0.1/8081' 2>/dev/null) || exit 1",
+        ]
+      interval: 30s
+      timeout: 12s
+      retries: 4
+      start_period: 70s
+
+  hata-bot:
+    build:
+      context: .
+      network: host
+    image: hata-stack:local
+    container_name: hata-bot
+    user: "${HATA_CONTAINER_UID:-0}:${HATA_CONTAINER_GID:-0}"
+    group_add:
+      - "33"
+      - "101"
+      - "983"
+    network_mode: host
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - .env
+    environment:
+      TZ: Europe/Kyiv
+      HOST_IP: ${HOST_IP:-}
+      NGROK_LOCAL_API: ${NGROK_LOCAL_API:-http://127.0.0.1:4040/api/tunnels}
+      LOCAL_TELEGRAM_BOT_API_BASE: http://127.0.0.1:8081
+      LOCAL_API_FILES_DIR: /var/lib/telegram-bot-api
+      CONVERT_TEMP_DIR: /app/temp_convert
+    depends_on:
+      telegram-bot-api:
+        condition: service_started
+    volumes:
+      - .:/app
+      - telegram_bot_api_data:/var/lib/telegram-bot-api
+      - ${DATA_ROOT:-./mnt_DATA}:/DATA
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    command: ["python", "main.py"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pgrep -af '[p]ython.*main\\.py' >/dev/null 2>&1 || exit 1"]
+      interval: 45s
+      timeout: 10s
+      retries: 4
+      start_period: 90s
+
+  hata-os:
+    build:
+      context: .
+      network: host
+    image: hata-stack:local
+    container_name: hata-hataos
+    networks:
+      - hata_internal
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    restart: unless-stopped
+    logging: *default-logging
+    tty: true
+    stdin_open: true
+    privileged: true
+    env_file:
+      - .env
+    environment:
+      TZ: Europe/Kyiv
+      HOST_IP: ${HOST_IP:-}
+      LOCAL_TELEGRAM_BOT_API_BASE: http://telegram-bot-api:8081
+      LOCAL_API_FILES_DIR: /var/lib/telegram-bot-api
+      CONVERT_TEMP_DIR: /app/temp_convert
+    depends_on:
+      telegram-bot-api:
+        condition: service_started
+    ports:
+      - "${HATAOS_PORT:-8000}:8000"
+    volumes:
+      - .:/app
+      - telegram_bot_api_data:/var/lib/telegram-bot-api
+      - ${DATA_ROOT:-./mnt_DATA}:/DATA
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    command:
+      [
+        "python",
+        "-m",
+        "uvicorn",
+        "HataOS.app:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+      ]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 30s
+      timeout: 12s
+      retries: 4
+      start_period: 60s
+
+  dess-monitor:
+    build:
+      context: .
+      network: host
+    image: hata-stack:local
+    container_name: hata-dess
+    networks:
+      - hata_internal
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - .env
+    environment:
+      TZ: Europe/Kyiv
+    volumes:
+      - .:/app
+      - ${DATA_ROOT:-./mnt_DATA}:/DATA
+    command: ["python", "dess_hataos_telegram.py"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pgrep -af '[p]ython.*dess_hataos_telegram' >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: hata-ngrok
+    # HataOS працює на хості (systemd, порт 8000), тому ngrok у мережі хоста.
+    # Локальний API агента: http://127.0.0.1:4040 (NGROK_LOCAL_API у .env).
+    network_mode: host
+    # Не стартувати самому після ребуту: тунель вмикається лише кнопкою в боті.
+    restart: "no"
+    logging: *default-logging
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    command: ["http", "127.0.0.1:8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f '[n]grok' >/dev/null 2>&1 || exit 1"]
+      interval: 35s
+      timeout: 8s
+      retries: 4
+      start_period: 45s
+
+volumes:
+  telegram_bot_api_data:

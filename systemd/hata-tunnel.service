@@ -1,0 +1,19 @@
+[Unit]
+Description=HataOS Cloudflared Tunnel
+After=network-online.target hata-os.service
+Wants=network-online.target
+Requires=hata-os.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=@ROOT@
+EnvironmentFile=@ROOT@/.env
+# Quick tunnel (trycloudflare): дуже великі одноразові відповіді без Range можуть таймаутити; відео в HataOS віддаються через get-link + /file?token= з підтримкою HTTP Range у Starlette FileResponse.
+ExecStart=/usr/bin/env bash -lc 'if command -v cloudflared >/dev/null 2>&1; then exec cloudflared tunnel --url http://127.0.0.1:@PORT@; elif [ -x @ROOT@/cloudflared ]; then exec @ROOT@/cloudflared tunnel --url http://127.0.0.1:@PORT@; else echo "cloudflared not found"; exit 1; fi'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

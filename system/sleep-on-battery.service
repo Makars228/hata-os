@@ -1,0 +1,12 @@
+[Unit]
+Description=Sleep with timed wake-ups when the laptop-server loses power
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash @ROOT@/system/sleep_on_battery.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

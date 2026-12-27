@@ -1,0 +1,18 @@
+[Unit]
+Description=Hata Telegram Bot (main.py)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=@ROOT@
+EnvironmentFile=@ROOT@/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/venv/bin/python @ROOT@/main.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

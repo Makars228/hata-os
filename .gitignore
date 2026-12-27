@@ -1,0 +1,41 @@
+# ── Секрети ──────────────────────────────
+.env
+.env.*
+!.env.example
+telegram-api.env
+config.yaml
+
+# ── Особисті дані та стан ────────────────
+/data/
+/logs/
+/mnt_DATA/
+/nextcloud_data/
+/docs/manuals/
+/battery_soc_table.json
+/alarm_chat_id.txt
+/valera_enabled.txt
+/weather_notify.json
+/qb_notified_hashes.json
+/HataOS/notes.json
+HataOS/access.log*
+HataOS/static/uploads/*
+!HataOS/static/uploads/.gitkeep
+HataOS/static/wallpapers/*
+!HataOS/static/wallpapers/.gitkeep
+
+# ── Тимчасове ────────────────────────────
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.log
+*.bak
+*.old
+/temp/
+/temp_convert/
+/log.txt
+/nohup.out
+/patch_app.py
+/HATA_BOT
+.aider*
+.claude/
